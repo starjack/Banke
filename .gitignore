@@ -1,0 +1,12 @@
+.build/
+screens/
+dist/
+.DS_Store
+*.swp
+*~
+*.tmp
+*.log
+todos.json
+**/todos.json
+DerivedData/
+xcuserdata/
