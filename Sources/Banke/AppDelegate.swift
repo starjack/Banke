@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private var store: TodoStore!
+    private let clock = PanelClock()
     private let panelState = PanelState()
     private var timer: Timer?
     private var uiTimer: Timer?
@@ -43,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         timer?.tolerance = 0.5
         uiTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.store.now = Date() }
+            Task { @MainActor in self?.clock.now = Date() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.checkDue() }
     }
@@ -153,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.delegate = self
         let view = MainPanelView(
             store: store,
+            clock: clock,
             state: panelState,
             onTestReminder: { [weak self] in self?.showTestReminder() },
             onQuit: { NSApp.terminate(nil) })
@@ -170,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func showPopover() {
         guard let button = statusItem?.button else { return }
         hideReminder(acknowledge: false)
-        store.now = Date()
+        clock.now = Date()
         if !popover.isShown {
             if statusAnchorRect() != nil {
                 popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -226,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.store.now = Date()
+                self?.clock.now = Date()
                 self?.checkDue()
             }
         }
@@ -247,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     // MARK: Reminders
 
     private func checkDue() {
-        store.now = Date()
+        clock.now = Date()
         updateBadge()
         let due = store.dueForReminder
         guard !due.isEmpty else { return }

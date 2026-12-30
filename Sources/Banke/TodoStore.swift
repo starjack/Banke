@@ -3,9 +3,14 @@ import Combine
 import BankeCore
 
 @MainActor
+final class PanelClock: ObservableObject {
+    /// 倒计时专用时钟。输入框所在的父视图不要观察它，避免定时刷新碰到正在编辑的文字。
+    @Published var now: Date = Date()
+}
+
+@MainActor
 final class TodoStore: ObservableObject {
     @Published private(set) var items: [TodoItem] = []
-    @Published var now: Date = Date()
     @Published var lastError: String?
 
     let fileURL: URL

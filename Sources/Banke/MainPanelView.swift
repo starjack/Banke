@@ -32,11 +32,10 @@ enum CompletionFeedback {
 
 struct MainPanelView: View {
     @ObservedObject var store: TodoStore
+    var clock: PanelClock
     @ObservedObject var state: PanelState
     var onTestReminder: () -> Void
     var onQuit: () -> Void
-
-    @FocusState private var editFocused: Bool
 
     var body: some View {
         ZStack {
@@ -67,15 +66,7 @@ struct MainPanelView: View {
                 Text("半刻")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(Theme.ink)
-                if store.overdueCount > 0 {
-                    Text("\(store.overdueCount) 条已到点")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(Theme.clay)
-                } else {
-                    Text("待办备忘")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(Theme.secondary)
-                }
+                OverdueHeaderCaption(store: store, clock: clock)
             }
             Spacer()
             segment
@@ -190,7 +181,7 @@ struct MainPanelView: View {
                     .padding(.top, 56)
                 }
                 ForEach(rows) { item in
-                    TodoRowView(item: item, store: store, state: state, editFocused: $editFocused)
+                    TodoRowView(item: item, store: store, clock: clock, state: state)
                 }
             }
             .padding(.horizontal, 14)
@@ -252,11 +243,31 @@ struct MainPanelView: View {
     }
 }
 
+
+/// 倒计时/到点数量只在这个叶子里刷新，不带动顶部输入框重绘。
+private struct OverdueHeaderCaption: View {
+    @ObservedObject var store: TodoStore
+    @ObservedObject var clock: PanelClock
+
+    var body: some View {
+        let count = TodoLogic.overdue(store.items, now: clock.now).count
+        if count > 0 {
+            Text("\(count) 条已到点")
+                .font(.system(size: 10.5))
+                .foregroundColor(Theme.clay)
+        } else {
+            Text("待办备忘")
+                .font(.system(size: 10.5))
+                .foregroundColor(Theme.secondary)
+        }
+    }
+}
+
 struct TodoRowView: View {
     let item: TodoItem
     @ObservedObject var store: TodoStore
+    @ObservedObject var clock: PanelClock
     @ObservedObject var state: PanelState
-    var editFocused: FocusState<Bool>.Binding
 
     @State private var editText = ""
     @State private var hovering = false
@@ -266,7 +277,7 @@ struct TodoRowView: View {
     @State private var fadingOut = false
 
     private var isEditing: Bool { state.editingID == item.id }
-    private var overdue: Bool { item.isDue(at: store.now) }
+    private var overdue: Bool { item.isDue(at: clock.now) }
 
     var body: some View {
         HStack(alignment: .top, spacing: 9) {
@@ -292,13 +303,8 @@ struct TodoRowView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 if isEditing {
-                    TextField("修改内容", text: $editText)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13))
-                        .foregroundColor(Theme.ink)
-                        .focused(editFocused)
-                        .onSubmit(commitEdit)
-                        .onExitCommand { state.editingID = nil }
+                    InlineEditField(text: $editText, onSubmit: commitEdit, onCancel: { state.editingID = nil })
+                        .frame(height: 18)
                 } else {
                     HStack(spacing: 4) {
                         if item.isPinned && !item.isDone {
@@ -403,13 +409,13 @@ struct TodoRowView: View {
         HStack(spacing: compact ? 5 : 8) {
             frequencyMenu
             if showCaption {
-                Text(compact ? item.reminderCaption(now: store.now).replacingOccurrences(of: "后提醒", with: "后") : item.reminderCaption(now: store.now))
+                Text(compact ? item.reminderCaption(now: clock.now).replacingOccurrences(of: "后提醒", with: "后") : item.reminderCaption(now: clock.now))
                     .font(.system(size: 10.5))
                     .foregroundColor(overdue ? Theme.clay : Theme.secondary)
                     .lineLimit(1)
             }
             if !overdue, let next = item.nextReminderAt, !item.frequency.isOff {
-                Text(ReminderTimeFormat.triggerText(for: next, now: store.now))
+                Text(ReminderTimeFormat.triggerText(for: next, now: clock.now))
                     .font(.system(size: 10))
                     .foregroundColor(Theme.tertiary)
                     .lineLimit(1)
@@ -498,7 +504,7 @@ struct TodoRowView: View {
     private func beginEdit() {
         editText = item.title
         state.editingID = item.id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { editFocused.wrappedValue = true }
+        // 行内编辑由 InlineEditField 自己在出现时聚焦一次，避免刷新时反复全选。
     }
 
     private func commitEdit() {
